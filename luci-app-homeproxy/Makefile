@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-homeproxy
-PKG_VERSION:=20261122
+PKG_VERSION:=20261130
 PKG_RELEASE:=1
 PKG_PO_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
 
@@ -22,7 +22,7 @@ LUCI_DEPENDS:= \
 	+ucode-mod-digest \
 	+ucode-mod-math \
 	+ucode-mod-uloop
-LUCI_EXTRA_DEPENDS:=sing-box (>=1.15.0_alpha13)
+LUCI_EXTRA_DEPENDS:=sing-box (>=1.15.0_alpha13-r2)
 LUCI_PKGARCH:=all
 
 define Package/$(PKG_NAME)/conffiles
