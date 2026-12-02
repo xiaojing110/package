@@ -11,6 +11,13 @@ const packages = rpc.declare({ object, method: 'packages', reject: true });
 const operationLog = rpc.declare({ object, method: 'operation_log', reject: true });
 const clearLog = rpc.declare({ object, method: 'clear_log', reject: true });
 
+async function readLog() {
+	const result = await operationLog();
+	if (result.error)
+		throw new Error(result.error);
+	return result.log ?? '';
+}
+
 const groups = [
 	[_('USB Drivers'), ['kmod-usb-core', 'kmod-usb-storage', 'kmod-usb-storage-uas', 'kmod-usb-storage-extras', 'kmod-usb2', 'kmod-usb3']],
 	[_('NVMe Drivers'), ['kmod-nvme', 'libnvme']],
@@ -25,8 +32,11 @@ return view.extend({
 	handleSaveApply: null,
 	handleReset: null,
 
-	load() {
-		return Promise.all([packages(), operationLog()]);
+	async load() {
+		const [data, log] = await Promise.all([packages(), readLog()]);
+		if (data.error)
+			throw new Error(data.error);
+		return [data, log];
 	},
 
 	render([data, latest]) {
@@ -34,10 +44,10 @@ return view.extend({
 		const log = E('textarea', {
 			class: 'cbi-input-textarea mdm-log', id: 'mdm-log', readonly: true, rows: 12,
 			'aria-label': _('Disk Manager Log')
-		}, latest.log || '');
+		}, latest);
 		const refresh = async () => {
 			try {
-				log.value = (await operationLog()).log || '';
+				log.value = await readLog();
 			}
 			catch (error) {
 				ui.addNotification(null, E('p', {}, error.message), 'error');
@@ -73,20 +83,23 @@ return view.extend({
 		}
 		return E([
 			E('link', { rel: 'stylesheet', href: L.resource('diskmanager.css') }),
-			E('h2', {}, _('Configuration')),
-			E('h3', {}, _('Packages & Drivers')),
-			...groups.map(([label, names]) => E('details', {}, [
-				E('summary', {}, label),
-				E('ul', {}, names.map((name) => E('li', {}, [
-					E('span', {}, name + ' · '),
-					installed.has(name) ? E('span', {}, _('Installed')) : E('a', {
-						href: L.url('admin/system/' + manager) + '?query=' + encodeURIComponent(name),
-						target: '_blank', rel: 'noopener'
-					}, _('Install…'))
-				])))
-			])),
-			E('h3', {}, _('Disk Manager Log')), log,
-			E('div', { class: 'right mdm-actions' }, buttons)
+			E('link', { rel: 'stylesheet', href: L.resource('diskmanager-settings.css') }),
+			E('section', { class: 'cbi-section mdm-settings', 'aria-labelledby': 'mdm-settings-title' }, [
+				E('h2', { id: 'mdm-settings-title' }, _('Configuration')),
+				E('h3', {}, _('Packages & Drivers')),
+				E('div', { class: 'mdm-settings-groups' }, groups.map(([label, names]) => E('details', {}, [
+					E('summary', {}, label),
+					E('ul', {}, names.map((name) => E('li', {}, [
+						E('span', {}, name + ' · '),
+						installed.has(name) ? E('span', { class: 'mdm-package-installed' }, _('Installed')) : E('a', {
+							href: L.url('admin/system/' + manager) + '?query=' + encodeURIComponent(name),
+							target: '_blank', rel: 'noopener'
+						}, _('Install…'))
+					])))
+				]))),
+				E('h3', {}, _('Disk Manager Log')), log,
+				E('div', { class: 'right mdm-actions' }, buttons)
+			])
 		]);
 	}
 });

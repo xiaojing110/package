@@ -21,13 +21,13 @@ define Download/geoip
   HASH:=9dc8e7de8db8300ce27b606f4a30632265713d2f33bcc568c0d2c44c825c8687
 endef
 
-GEOSITE_VER:=202611302204
+GEOSITE_VER:=202612012205
 GEOSITE_FILE:=geosite.dat.$(GEOSITE_VER)
 define Download/geosite
   URL:=https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/$(GEOSITE_VER)/
   URL_FILE:=geosite.dat
   FILE:=$(GEOSITE_FILE)
-  HASH:=a7e6e8ff119ac19cc364cb1709083a9f821f5582992f83eee57a011278d61364
+  HASH:=080c7d6bc0244218f978c0cf9f09f170f583ef4929c1b5a35b771b18255e20be
 endef
 
 define Package/v2ray-geodata/template
