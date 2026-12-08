@@ -63,6 +63,50 @@ test('first-child entry routes identify the resolved page and retain wildcard re
 	} finally { renderer.close(); }
 });
 
+test('signed-in pages reserve sidebar space before the navigation script loads', () => {
+	const renderer = createRenderer(templates);
+	try {
+		const route = ['admin', 'services', 'passwall2'];
+		const ctx = { path: route, request_path: route };
+		const sidebar = authsession => renderer.render('application', { ctx: { ...ctx, authsession } })
+			.html.match(/<div[^>]*\bid="mainmenu"[^>]*>/)[0];
+		assert.doesNotMatch(sidebar('session'), /\bstyle=/);
+		assert.match(sidebar(null), /style="display:none"/);
+	} finally { renderer.close(); }
+});
+
+test('the light sidebar uses white text on the default blue and contrast-aware text on custom colors', () => {
+	const renderer = createRenderer(templates);
+	try {
+		for (const primary of [undefined, '#5E72E4']) {
+			const { html } = renderer.render('application', { settings: { primary } });
+			assert.match(html, /--light-menu-highlight-text: var\(--text-on-accent\);/);
+		}
+		const { html } = renderer.render('application', { settings: { primary: '#fff' } });
+		assert.match(html, /--light-on-primary: #000000;/);
+		assert.match(html, /--light-menu-highlight-text: var\(--light-on-primary\);/);
+	} finally { renderer.close(); }
+});
+
+test('the light button palette uses white on the default blue and adapts to custom colors', () => {
+	const renderer = createRenderer(templates);
+	try {
+		const css = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/argon/css/base.css'), 'utf8');
+		assert.match(css, /--primary-button-bg: var\(--light-primary-button-bg, #576bdc\);/);
+		assert.match(css, /--primary-button-text: var\(--light-primary-button-text, var\(--text-on-accent\)\);/);
+		for (const primary of [undefined, '#5E72E4', 'invalid']) {
+			const { html } = renderer.render('application', { settings: { primary } });
+			assert.doesNotMatch(html, /--light-primary-button-(?:bg|text):/);
+		}
+		for (const [primary, text] of [['#fff', '#000000'], ['#123456', '#ffffff']]) {
+			const { html } = renderer.render('application', { settings: { primary } });
+			assert.ok(html.includes(`--light-on-primary: ${text};`));
+			assert.match(html, /--light-primary-button-bg: var\(--light-primary\);/);
+			assert.match(html, /--light-primary-button-text: var\(--light-on-primary\);/);
+		}
+	} finally { renderer.close(); }
+});
+
 test('stylesheet URLs track source rebuilds and preserved timestamps on application and login pages', () => {
 	const renderer = createRenderer(templates);
 	try {

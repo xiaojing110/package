@@ -69,12 +69,12 @@
   cursor: default;
 }
 .main-left .nav > li > :is(a, button):first-child.active {
-  color: var(--accent-text);
+  color: var(--menu-highlight-text);
   background: var(--primary);
 }
 .main-left .nav > li > :is(a, button):first-child.active::after {
   transform: rotate(0deg);
-  color: var(--accent-text);
+  color: var(--menu-highlight-text);
 }
 @media (hover: hover) {
   .main-left .nav > li > :is(a, button):first-child {
@@ -82,7 +82,7 @@
   }
   .main-left .nav > li > :is(a, button):first-child:hover {
     cursor: pointer;
-    color: var(--accent-text);
+    color: var(--menu-highlight-text);
     background: var(--primary);
   }
 }
@@ -113,14 +113,14 @@
   color: var(--menu-icon-muted);
 }
 .main-left .nav > li > :is(a, button):first-child.active .menu-icon {
-  color: var(--accent-text);
+  color: var(--menu-highlight-text);
 }
 @media (hover: hover) {
   .main-left .nav > li > :is(a, button):first-child .menu-icon {
     transition: color 0.15s ease;
   }
   .main-left .nav > li > :is(a, button):first-child:hover .menu-icon {
-    color: var(--accent-text);
+    color: var(--menu-highlight-text);
   }
 }
 .main-left .nav li {
@@ -778,6 +778,9 @@ span.spinning {
   min-width: 0;
   gap: var(--section-gap);
   container-type: inline-size;
+}
+form > .cbi-map + .cbi-page-actions {
+  margin-block-start: var(--section-gap);
 }
 .cbi-map-descr {
   font-size: small;
@@ -1908,9 +1911,9 @@ body:not(.Interfaces) .cbi-rowstyle-2:first-child {
   padding: 0.5rem 0 !important;
   font-weight: normal;
   font-size: 1.2rem;
-  color: var(--accent-text);
-  background-color: var(--primary);
-  border: 1px solid var(--primary);
+  color: var(--primary-button-text);
+  background-color: var(--primary-button-bg);
+  border: 1px solid var(--primary-button-bg);
 }
 .cbi-dynlist > .add-item:not([ondrop]) > input {
   overflow: hidden;
@@ -1972,12 +1975,6 @@ body:not(.Interfaces) .cbi-rowstyle-2:first-child {
 }
 .cbi-button-apply > ul.preview {
   display: none;
-}
-.cbi-button-apply > ul.preview li {
-  color: var(--accent-text);
-}
-.cbi-button-apply > ul:first-child li {
-  color: var(--accent-text);
 }
 .cbi-dropdown > .open {
   display: flex;
@@ -2099,9 +2096,6 @@ body:not(.Interfaces) .cbi-rowstyle-2:first-child {
 }
 .cbi-dropdown[open] > ul.dropdown > li .hide-close {
   display: initial;
-}
-.cbi-dropdown.cbi-button-positive > ul:not(.dropdown) > li[display="0"] {
-  color: var(--accent-text);
 }
 .cbi-dropdown[disabled] {
   pointer-events: none;
@@ -4964,9 +4958,6 @@ pre.command-output {
 [data-page="admin-network-diagnostics"] .diag-action .cbi-dropdown:not([multiple]) > .more {
   display: none;
 }
-[data-page="admin-network-diagnostics"] .cbi-dropdown .open {
-  color: var(--accent-text);
-}
 [data-page="admin-network-firewall-custom"] #view p,
 [data-page="admin-status-routes"] #view p {
   padding: 0 1.25rem;
@@ -6962,6 +6953,27 @@ pre.command-output {
   contain: none !important;
   clip-path: none !important;
 }
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-section-node:not(.cbi-section-node-tabbed):where(:has(> .cbi-value, > [id] > .cbi-value)) {
+  padding-block: var(--field-gap);
+}
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-section-descr:not(:empty) ~ .cbi-section-node:not(.cbi-section-node-tabbed) {
+  padding-block-start: 0;
+}
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-value {
+  padding-block: var(--field-gap);
+}
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-value ~ .cbi-value,
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-section-descr:not(:empty) ~ .cbi-value {
+  padding-block-start: 0;
+}
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section > .cbi-section-create {
+  padding: var(--field-gap) var(--section-inset);
+}
+[data-page="admin-services-shadowsocksr-status"] #cbi-Version .cbi-section-node > [id^="cbi-Version-"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-gap);
+}
 /* openvpn bug fix */
 .OpenVPN a {
   line-height: initial !important;
@@ -7528,6 +7540,9 @@ pre.command-output {
     width: 0;
     overflow-x: hidden;
   }
+  .main-left:not(.active, :focus-within) {
+    visibility: hidden;
+  }
   .main-left.active {
     width: var(--sidebar-width);
   }
@@ -7601,10 +7616,11 @@ pre.command-output {
 }
 @media screen and (max-width: 768px) and (prefers-reduced-motion: no-preference) {
   .main-left {
-    transition: width 0.2s cubic-bezier(0.2, 0, 0, 1);
+    transition: width 0.2s cubic-bezier(0.2, 0, 0, 1), visibility 0s 0.2s;
   }
   .main-left.active {
-    transition-duration: 0.3s;
+    transition-duration: 0.3s, 0s;
+    transition-delay: 0s;
   }
 }
 @media screen and (max-width: 600px) {
