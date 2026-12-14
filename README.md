@@ -79,6 +79,123 @@ src-link package /path/to/xiaojing110/package
 
 ---
 
+## 🖥️ SSH 安装插件（路由器上直接安装已编译包）
+
+适合直接使用 GitHub Actions 编译好的 `.apk` / `.ipk`，不需要自己搭 OpenWrt 源码树。
+安装包来自 [Releases](https://github.com/xiaojing110/package/releases)，文件名带版本号，
+每次编译都会生成新的 `packages-<openwrt版本>-<target>-<subtarget>-<时间>` tag，**以 Releases 页面实际文件名为准**。
+
+### 1. 先确认固件版本和包管理器
+
+```sh
+ssh root@192.168.1.1
+cat /etc/openwrt_release | grep -E 'DISTRIB_RELEASE|DISTRIB_TARGET'
+uname -m
+command -v apk || command -v opkg
+```
+
+* OpenWrt **25.x / snapshot** 用 `apk`（`.apk` 包）
+* OpenWrt **24.10 及以前** 用 `opkg`（`.ipk` 包）
+* Release tag 里的版本、平台（如 `x86-64`、`armsr-armv8`、`mediatek-filogic`）
+  必须和路由器一致，不要跨平台安装
+* Release 里只包含本仓库插件，**不含** `luci-base`、内核模块等基础依赖；
+  安装前先 `apk update` / `opkg update`，确保路由器能访问官方软件源
+
+### 2. 下载安装包到 `/tmp`
+
+**在路由器上直接下载：**
+
+```sh
+cd /tmp
+# 在 Releases 页面复制对应平台的 tag，例如：
+TAG=packages-snapshot-x86-64-20261214-1202
+
+wget -O bandix.apk \
+  "https://github.com/xiaojing110/package/releases/download/$TAG/bandix-0.12.12-r1.apk"
+wget -O luci-app-bandix.apk \
+  "https://github.com/xiaojing110/package/releases/download/$TAG/luci-app-bandix-0.12.12-r5.apk"
+```
+
+如果路由器没有 `wget`，用 `curl -LO` 或从电脑通过 `scp` 上传：
+
+```sh
+scp .\luci-app-bandix-0.12.12-r5.apk root@192.168.1.1:/tmp/
+```
+
+### 3. 安装
+
+**OpenWrt 25.x / snapshot（apk）：**
+
+```sh
+apk update
+apk add --allow-untrusted /tmp/bandix.apk /tmp/luci-app-bandix.apk
+```
+
+**OpenWrt 24.10 及以前（opkg）：**
+
+```sh
+opkg update
+opkg install /tmp/bandix-0.12.12-r1.ipk /tmp/luci-app-bandix-0.12.12-r5.ipk
+```
+
+> 本地包之间互相依赖时（如 `luci-app-bandix` 依赖 `bandix`，
+> `luci-app-trafficctl` 依赖 `trafficctl-full`），**把同一批本地包写在同一条安装命令里**，
+> 否则包管理器会去在线源找依赖而失败。
+> `--allow-untrusted` 用于安装未经路由器信任密钥签名的本地/Release 包。
+
+### 4. 新插件安装示例
+
+**Bandix（前端 + 后端 + 中文语言包）：**
+
+```sh
+cd /tmp
+for f in bandix-0.12.12-r1.apk luci-app-bandix-0.12.12-r5.apk luci-i18n-bandix-zh-cn-0-r5.apk; do
+  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f"
+done
+apk add --allow-untrusted ./bandix-*.apk ./luci-app-bandix-*.apk ./luci-i18n-bandix-zh-cn-*.apk
+```
+
+**Trafficctl（后端全家桶 + 前端 + 中文语言包）：**
+
+```sh
+cd /tmp
+for f in trafficctl-2.4.1-r1.apk trafficctl-full-2.4.1-r1.apk \
+         trafficctl-shaper-2.4.1-r1.apk trafficctl-wifi-2.4.1-r1.apk \
+         trafficctl-telegram-2.4.1-r1.apk luci-app-trafficctl-2.4.1-r1.apk \
+         luci-i18n-trafficctl-zh-cn-0.apk; do
+  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f"
+done
+apk add --allow-untrusted ./trafficctl-*.apk ./luci-app-trafficctl-*.apk ./luci-i18n-trafficctl-*.apk
+```
+
+opkg 环境把上面的 `.apk` 换成对应 `.ipk`，命令换成 `opkg install /tmp/*.ipk` 即可。
+
+### 5. 刷新 LuCI
+
+```sh
+/etc/init.d/rpcd restart
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+```
+
+然后刷新浏览器页面；Bandix 在「网络」菜单，Trafficctl 在「网络」菜单下对应的流量控制页面。
+
+### 6. 验证与卸载
+
+```sh
+# 查看是否已安装
+apk list --installed | grep -E 'bandix|trafficctl'   # 25.x / snapshot
+opkg list-installed | grep -E 'bandix|trafficctl'   # 24.10 及以前
+
+# 卸载（按需）
+apk del luci-app-bandix bandix
+opkg remove luci-app-bandix bandix
+```
+
+> 若安装时提示依赖找不到：先确认版本/平台与 Release 一致、已经执行 `apk update`/`opkg update`，
+> 并把该插件的全部本地依赖包一起安装。不要用 `--force-depends` 跳过依赖检查，容易装出无法启动的包。
+
+---
+
 ## 快速开始（维护本仓库时）
 
 ```bash
