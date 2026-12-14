@@ -1,9 +1,9 @@
 name: Auto Sync
 
 on:
-  # 定时同步：每 2 小时一次（可自行调整）
+  # 定时同步：每 30 分钟一次（可自行调整）
   schedule:
-    - cron: "15 */2 * * *"
+    - cron: "*/30 * * * *"
 
   # 手动触发
   workflow_dispatch:

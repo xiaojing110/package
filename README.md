@@ -359,7 +359,7 @@ export WXPUSHER_TOPIC_IDS="123,456"
 2. **（可选）Secrets**：`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` /
    `WXPUSHER_APP_TOKEN` / `WXPUSHER_UIDS` / `WXPUSHER_TOPIC_IDS`
    （`GITHUB_TOKEN` 自动提供）
-3. **触发**：`schedule`（每 6 小时）/ `workflow_dispatch`（手动，可选 force/only/commit|pr）/
+3. **触发**：`schedule`（每 30 分钟）/ `workflow_dispatch`（手动，可选 force/only/commit|pr）/
    `push`（改 `config/` 或脚本时）
 4. **落地**：`commit` 直推（带 `[skip ci]` 防递归）或 `pr` 开分支审核
 
