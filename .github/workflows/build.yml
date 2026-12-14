@@ -73,6 +73,10 @@ on:
           - xray-plugin
           - dae-box
           - luci-app-dae-box
+          - luci-app-bandix
+          - bandix
+          - luci-app-trafficctl
+          - trafficctl
 
       preset:
         description: "plugin=all 时按组编译"

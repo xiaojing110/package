@@ -151,6 +151,37 @@
         "RELEASE.md",
         "RELEASE_ZH.md"
       ]
+    },
+    {
+      "name": "luci-app-bandix",
+      "repo": "timsaya/luci-app-bandix",
+      "ref": "main",
+      "dirs": [
+        "luci-app-bandix"
+      ],
+      "target": ".",
+      "skip_if_not_newer": false
+    },
+    {
+      "name": "openwrt-bandix",
+      "repo": "timsaya/openwrt-bandix",
+      "ref": "main",
+      "dirs": [
+        "openwrt-bandix=>bandix"
+      ],
+      "target": ".",
+      "skip_if_not_newer": false
+    },
+    {
+      "name": "luci-app-trafficctl",
+      "repo": "YusDyr/luci-app-trafficctl",
+      "ref": "main",
+      "dirs": [
+        "trafficctl",
+        "luci-app-trafficctl"
+      ],
+      "target": ".",
+      "skip_if_not_newer": false
     }
   ],
   "packages": [
@@ -739,6 +770,30 @@
       "makefile": "luci-theme-argon/Makefile",
       "strategy": "notify",
       "note": "luci.mk 型，由 jerrykuku/luci-theme-argon 源码同步维护"
+    },
+    {
+      "name": "luci-app-bandix",
+      "makefile": "luci-app-bandix/Makefile",
+      "strategy": "notify",
+      "note": "luci.mk 型，由 luci-app-bandix 源码同步维护"
+    },
+    {
+      "name": "bandix",
+      "makefile": "bandix/Makefile",
+      "strategy": "notify",
+      "note": "预编译二进制，由 openwrt-bandix 源码同步维护（openwrt-bandix/ → bandix/）"
+    },
+    {
+      "name": "luci-app-trafficctl",
+      "makefile": "luci-app-trafficctl/Makefile",
+      "strategy": "notify",
+      "note": "luci.mk 型，由 luci-app-trafficctl 源码同步维护"
+    },
+    {
+      "name": "trafficctl",
+      "makefile": "trafficctl/Makefile",
+      "strategy": "notify",
+      "note": "后端脚本/ucode，由 luci-app-trafficctl 仓库源码同步维护"
     }
   ]
 }
