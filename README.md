@@ -145,12 +145,19 @@ opkg install /tmp/bandix-0.12.12-r1.ipk /tmp/luci-app-bandix-0.12.12-r5.ipk
 
 ### 4. 新插件安装示例
 
+> ⚠️ `TAG` 只在当前 SSH 会话有效；新开 shell 或只复制下面代码块时，**必须先设置 `TAG`**，
+> 否则 URL 会变成 `releases/download//文件名` 得到 404。
+> 下面的 `TAG` 只是示例，请换成 Releases 页面上对应平台的最新 tag。
+
 **Bandix（前端 + 后端 + 中文语言包）：**
 
 ```sh
 cd /tmp
+TAG=packages-snapshot-x86-64-20261214-1202
+[ -n "$TAG" ] || { echo "请先设置 TAG"; exit 1; }
 for f in bandix-0.12.12-r1.apk luci-app-bandix-0.12.12-r5.apk luci-i18n-bandix-zh-cn-0-r5.apk; do
-  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f"
+  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f" || {
+    rm -f "$f"; echo "下载失败: $f"; exit 1; }
 done
 apk add --allow-untrusted ./bandix-*.apk ./luci-app-bandix-*.apk ./luci-i18n-bandix-zh-cn-*.apk
 ```
@@ -159,16 +166,25 @@ apk add --allow-untrusted ./bandix-*.apk ./luci-app-bandix-*.apk ./luci-i18n-ban
 
 ```sh
 cd /tmp
+TAG=packages-snapshot-x86-64-20261214-1202
+[ -n "$TAG" ] || { echo "请先设置 TAG"; exit 1; }
 for f in trafficctl-2.4.1-r1.apk trafficctl-full-2.4.1-r1.apk \
          trafficctl-shaper-2.4.1-r1.apk trafficctl-wifi-2.4.1-r1.apk \
          trafficctl-telegram-2.4.1-r1.apk luci-app-trafficctl-2.4.1-r1.apk \
          luci-i18n-trafficctl-zh-cn-0.apk; do
-  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f"
+  wget -O "$f" "https://github.com/xiaojing110/package/releases/download/$TAG/$f" || {
+    rm -f "$f"; echo "下载失败: $f"; exit 1; }
 done
 apk add --allow-untrusted ./trafficctl-*.apk ./luci-app-trafficctl-*.apk ./luci-i18n-trafficctl-*.apk
 ```
 
 opkg 环境把上面的 `.apk` 换成对应 `.ipk`，命令换成 `opkg install /tmp/*.ipk` 即可。
+
+> 常见报错：
+> * `releases/download//文件名` 404：`TAG` 为空，先 `TAG=packages-...` 再执行下载；
+> * `ERROR: ./xxx.apk: unexpected end of file`：文件没下载成功（0 字节或 404 残文件），先 `rm -f /tmp/*.apk` 重新下载；
+> * `updating and opening .../x86_64/xxx/packages.adb: HTTP 404`：路由器 `/etc/apk/repositories`（或 `/etc/apk/repositories.d/*`）
+>   里有一行无效的第三方源，删掉或修正它，再 `apk update`。
 
 ### 5. 刷新 LuCI
 
