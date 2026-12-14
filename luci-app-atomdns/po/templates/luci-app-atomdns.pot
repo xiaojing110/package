@@ -1,0 +1,66 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-atomdns\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "A Rust DNS splitter with domestic/overseas routing, FakeIP, route learning and a built-in WebUI."
+msgstr ""
+
+msgid "AtomDNS"
+msgstr ""
+
+msgid "Built-in management port, 9099 by default. Restart the service and use the button below after changing it."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Configuration directory"
+msgstr ""
+
+msgid "DNS listen port"
+msgstr ""
+
+msgid "Default 2053 to avoid dnsmasq on port 53. Disable the dnsmasq DNS listener first before taking over port 53."
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Initialised from the bundled config package on first start; rules, cache and learned data are stored here."
+msgstr ""
+
+msgid "Invalid WebUI URL"
+msgstr ""
+
+msgid "Invalid WebUI host"
+msgstr ""
+
+msgid "Invalid WebUI port"
+msgstr ""
+
+msgid "Log file"
+msgstr ""
+
+msgid "Open WebUI"
+msgstr ""
+
+msgid "Operation failed"
+msgstr ""
+
+msgid "Restart service"
+msgstr ""
+
+msgid "Run under procd and start on boot when enabled; no ports are bound when disabled."
+msgstr ""
+
+msgid "Service settings"
+msgstr ""
+
+msgid "The built-in WebUI requires a running service and browser access to this port on the router."
+msgstr ""
+
+msgid "WebUI port"
+msgstr ""

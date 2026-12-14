@@ -182,6 +182,16 @@
       ],
       "target": ".",
       "skip_if_not_newer": false
+    },
+    {
+      "name": "luci-app-atomdns",
+      "repo": "NetForgeCN/luci-app-atomdns",
+      "ref": "main",
+      "dirs": [
+        "luci-app-atomdns"
+      ],
+      "target": ".",
+      "skip_if_not_newer": false
     }
   ],
   "packages": [
@@ -794,6 +804,12 @@
       "makefile": "trafficctl/Makefile",
       "strategy": "notify",
       "note": "后端脚本/ucode，由 luci-app-trafficctl 仓库源码同步维护"
+    },
+    {
+      "name": "luci-app-atomdns",
+      "makefile": "luci-app-atomdns/Makefile",
+      "strategy": "notify",
+      "note": "luci.mk 型，主程序 musl 静态二进制随包下载，由 luci-app-atomdns 源码同步维护"
     }
   ]
 }

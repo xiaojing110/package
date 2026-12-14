@@ -1,0 +1,17 @@
+{
+	"luci-app-atomdns": {
+		"description": "Grant read-only status access and write access to AtomDNS UCI/restart",
+		"read": {
+			"uci": ["atomdns"],
+			"ubus": {
+				"atomdns": ["status"]
+			}
+		},
+		"write": {
+			"uci": ["atomdns"],
+			"ubus": {
+				"atomdns": ["restart"]
+			}
+		}
+	}
+}

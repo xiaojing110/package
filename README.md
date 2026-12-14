@@ -230,7 +230,7 @@ bash update.sh --skip-source  # 只更新版本哈希
 
 ## A. 上游源码同步（`sources`）
 
-已配置 14 个上游：
+已配置 15 个上游：
 
 | name | 上游 | 同步内容 |
 |---|---|---|
@@ -247,6 +247,7 @@ bash update.sh --skip-source  # 只更新版本哈希
 | `luci-app-bandix` | `timsaya/luci-app-bandix` | `luci-app-bandix/`（LuCI 前端） |
 | `openwrt-bandix` | `timsaya/openwrt-bandix` | `openwrt-bandix` → **`bandix/`**（后端 `PKG_NAME:=bandix`，`src=>dst` 改名） |
 | `luci-app-trafficctl` | `YusDyr/luci-app-trafficctl` | `trafficctl/`（后端）+ `luci-app-trafficctl/`（LuCI 前端） |
+| `luci-app-atomdns` | `NetForgeCN/luci-app-atomdns` | `luci-app-atomdns/`（含 AtomDNS 主程序二进制下载与 LuCI 面板的一体化包） |
 
 > ⚠️ **目录名必须和 `PKG_NAME` 一致**，否则本地编译会“找不到包”——
 > OpenWrt 是**按 `PKG_NAME` 注册**的（`luci.mk` 用它定义 `Package/$(PKG_NAME)`），
