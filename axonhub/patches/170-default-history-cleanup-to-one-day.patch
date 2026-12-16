@@ -8,7 +8,7 @@ instances. Keep explicit stored policy values unchanged.
 Frontend UI defaults are adjusted in the package Makefile (CRLF source
 cannot be reliably patched by OpenWrt's patch utility).
 
-Base-Commit: 72ca5919639867d53c47823c20c263175f8458b1
+Base-Commit: f2a04f0ae9fce3f8cef76f270c28ecffa2d6fd80
 
 ---
 
