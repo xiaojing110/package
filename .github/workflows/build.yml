@@ -78,6 +78,7 @@ on:
           - luci-app-trafficctl
           - trafficctl
           - luci-app-atomdns
+          - luci-theme-openonu
 
       preset:
         description: "plugin=all 时按组编译"

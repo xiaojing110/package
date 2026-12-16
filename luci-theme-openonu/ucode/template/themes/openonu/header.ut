@@ -1,0 +1,130 @@
+{%
+	import { getuid, getspnam } from 'luci.core';
+
+	const boardinfo = ubus.call('system', 'board') ?? {};
+	const is_zh = (substr(dispatcher.lang ?? '', 0, 2) == 'zh');
+
+	http.prepare_content('text/html; charset=UTF-8');
+-%}
+<!DOCTYPE html>
+<html lang="{{ dispatcher.lang }}" data-onu-mode="dark" data-darkmode="true">
+<head>
+	<meta charset="utf-8">
+	<title>{{ striptags(`${boardinfo.hostname ?? 'OpenONU'}${dispatched?.title ? ` · ${_(dispatched.title)}` : ''}`) }}</title>
+	<script>
+		(function() {
+			try {
+				var pref = localStorage.getItem('openonu-theme-mode') || 'dark';
+				var mode = (pref === 'light') ? 'light' : 'dark';
+				var root = document.documentElement;
+				root.setAttribute('data-onu-mode', mode);
+				root.setAttribute('data-darkmode', mode === 'dark' ? 'true' : 'false');
+			} catch (e) {}
+		})();
+	</script>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="darkreader-lock">
+	<link rel="stylesheet" href="{{ media }}/cascade.css">
+	<link rel="icon" href="{{ media }}/logo.svg" type="image/svg+xml" sizes="any">
+	{% if (dispatched?.css): %}
+	<link rel="stylesheet" href="{{ resource }}/{{ dispatched.css }}">
+	{% endif %}
+	{% if (css): %}
+	<style title="text/css">{{ css }}</style>
+	{% endif %}
+	<script src="{{ dispatcher.build_url('admin/translations', dispatcher.lang) }}"></script>
+	<script src="{{ resource }}/cbi.js"></script>
+</head>
+<body class="lang_{{ dispatcher.lang }}{{ blank_page ? ' openonu-login' : '' }}" data-page="{{ entityencode(join('-', length(ctx.request_path) ? ctx.request_path : ctx.path), true) }}" data-board="{{ entityencode(boardinfo.model ?? 'OpenONU', true) }}" data-hostname="{{ entityencode(boardinfo.hostname ?? 'OpenONU', true) }}">
+{% if (!blank_page): %}
+	<div class="onu-cosmic-bg" aria-hidden="true"></div>
+	<header class="onu-topbar" id="onu-topbar">
+		<div class="onu-topbar-inner">
+			<div class="onu-topbar-left">
+				<a class="onu-brand" href="/">
+					<img class="onu-brand-icon" src="{{ media }}/logo.svg" alt="OpenONU">
+					<span class="onu-brand-wordmark">OpenONU</span>
+				</a>
+				<button type="button" class="onu-pill-btn onu-modules-trigger" id="onu-modules-btn" aria-expanded="false" aria-controls="onu-drawer">
+					<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+					<span>{{ is_zh ? '模块导航' : _('Modules') }}</span>
+				</button>
+			</div>
+
+			<ul class="onu-nav" id="topmenu" style="display:none"></ul>
+
+			<div class="onu-topbar-right">
+				<button type="button" class="onu-search-pill" id="onu-search-btn" title="Ctrl+K">
+					<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+					<span class="onu-search-label">{{ is_zh ? '搜索' : _('Search') }}</span>
+					<kbd>⌘K</kbd>
+				</button>
+				<button type="button" class="onu-icon-btn" id="onu-mode-toggle" title="Toggle Dark / Light Mode" aria-label="Toggle Dark / Light Mode"></button>
+				<div id="indicators" class="onu-indicators"></div>
+			</div>
+		</div>
+	</header>
+
+	<div class="onu-drawer-backdrop" id="onu-drawer-backdrop" aria-hidden="true"></div>
+	<div class="onu-drawer" id="onu-drawer" role="dialog" aria-modal="true" aria-label="OpenONU Navigation" aria-hidden="true">
+		<div class="onu-drawer-head">
+			<div class="onu-drawer-search">
+				<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+				<input type="search" id="onu-search-input" placeholder="{{ is_zh ? '搜索模块、PON、Samba、WireGuard、防火墙...' : _('Search modules, PON, Samba, WireGuard, Firewall...') }}" autocomplete="off" spellcheck="false">
+				<kbd class="onu-esc-hint">ESC</kbd>
+			</div>
+			<button type="button" class="onu-icon-btn onu-drawer-close" id="onu-drawer-close" aria-label="Close">
+				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+			</button>
+		</div>
+		<div class="onu-drawer-body">
+			<aside class="onu-drawer-tabs" id="onu-drawer-tabs" role="tablist"></aside>
+			<section class="onu-drawer-panel" id="onu-drawer-panel">
+				<div class="onu-drawer-panel-head">
+					<h3 id="onu-panel-title">OpenONU</h3>
+					<span class="onu-panel-count" id="onu-panel-count"></span>
+				</div>
+				<div class="onu-module-grid" id="onu-module-grid"></div>
+			</section>
+		</div>
+		<div class="onu-drawer-foot">
+			<div class="onu-drawer-meta">
+				<span class="onu-live-dot"></span>
+				<span>{{ striptags(boardinfo.hostname ?? 'OpenONU') }}</span>
+				<span class="onu-meta-sep">·</span>
+				<span class="onu-meta-model">{{ striptags(boardinfo.model ?? 'OpenONU') }}</span>
+			</div>
+			<div class="onu-drawer-actions" id="onu-drawer-actions"></div>
+		</div>
+	</div>
+
+	<div id="maincontent" class="container">
+		{% if (getuid() == 0 && getspnam('root')?.pwdp === ''): %}
+			<div class="alert-message warning">
+				<h4>{{ _('No password set!') }}</h4>
+				<p>{{ _('There is no password set on this router. Please configure a root password to protect the web interface.') }}</p>
+				{% if (dispatcher.lookup("admin/system/admin")): %}
+				<div class="right"><a class="btn cbi-button-action" href="{{ dispatcher.build_url("admin/system/admin") }}">{{ _('Go to password configuration...') }}</a></div>
+				{% endif %}
+			</div>
+		{% endif %}
+
+		{% if (boardinfo.rootfs_type == "initramfs"): %}
+			<div class="alert-message warning">
+				<h4>{{ _('System running in recovery (initramfs) mode.') }}</h4>
+				<p>{{ _('No changes to settings will be stored and are lost after rebooting. This mode should only be used to install a firmware upgrade') }}</p>
+				{% if (dispatcher.lookup("admin/system/flash")): %}
+				<div class="right"><a class="btn cbi-button-action" href="{{ dispatcher.build_url("admin/system/flash") }}">{{ _('Go to firmware upgrade...') }}</a></div>
+				{% endif %}
+			</div>
+		{% endif %}
+
+		<noscript>
+			<div class="alert-message warning">
+				<h4>{{ _('JavaScript required!') }}</h4>
+				<p>{{ _('You must enable JavaScript in your browser or LuCI will not work properly.') }}</p>
+			</div>
+		</noscript>
+
+		<div id="tabmenu" style="display:none"></div>
+{% endif %}

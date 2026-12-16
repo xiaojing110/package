@@ -1,0 +1,27 @@
+{% if (!blank_page): %}
+	</div>
+	<footer class="onu-footer">
+		<div class="onu-footer-inner">
+			<div class="onu-footer-brand">
+				<span class="onu-footer-dot"></span>
+				<strong>OpenONU</strong>
+				<span class="onu-meta-sep">·</span>
+				<a href="{{ entityencode(version.disturl ?? 'https://github.com/OpenONU/OpenONU', true) }}" target="_blank" rel="noreferrer">
+					{{ version.distname }} {{ version.distversion }} ({{ version.distrevision }})
+				</a>
+				<span class="onu-meta-sep">/</span>
+				<a href="https://github.com/openwrt/luci" target="_blank" rel="noreferrer">
+					{{ version.luciname }} ({{ version.luciversion }})
+				</a>
+				{% if (lua_active): %}
+					<span class="onu-meta-sep">/</span> {{ _('Lua compatibility mode active') }}
+				{% endif %}
+			</div>
+			<ul class="breadcrumb" id="modemenu" style="display:none"></ul>
+		</div>
+	</footer>
+	<script>L.require('menu-openonu')</script>
+	<script defer src="{{ media }}/openonu-toy.js"></script>
+{% endif %}
+</body>
+</html>

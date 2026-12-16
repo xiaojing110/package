@@ -1,0 +1,8 @@
+#!/bin/sh
+
+uci set luci.themes.OpenONU='/luci-static/openonu'
+uci set luci.main.mediaurlbase='/luci-static/openonu'
+uci commit luci
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null
+
+exit 0

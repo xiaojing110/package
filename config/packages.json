@@ -153,6 +153,19 @@
       ]
     },
     {
+      "name": "luci-theme-openonu",
+      "repo": "OpenONU/luci-theme-openonu",
+      "ref": "main",
+      "as_package": true,
+      "target": "luci-theme-openonu",
+      "exclude": [
+        ".github",
+        "README.md",
+        "README.zh-CN.md",
+        "install.sh"
+      ]
+    },
+    {
       "name": "luci-app-bandix",
       "repo": "timsaya/luci-app-bandix",
       "ref": "main",
@@ -810,6 +823,12 @@
       "makefile": "luci-app-atomdns/Makefile",
       "strategy": "notify",
       "note": "luci.mk 型，主程序 musl 静态二进制随包下载，由 luci-app-atomdns 源码同步维护"
+    },
+    {
+      "name": "luci-theme-openonu",
+      "makefile": "luci-theme-openonu/Makefile",
+      "strategy": "notify",
+      "note": "luci.mk 主题，由 OpenONU/luci-theme-openonu 源码同步维护"
     }
   ]
 }
