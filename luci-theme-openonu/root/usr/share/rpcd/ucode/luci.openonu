@@ -1,0 +1,507 @@
+// SPDX-License-Identifier: Apache-2.0
+// OpenONU in-process rpcd/ucode live telemetry collector.
+// Maintains a lightweight 4-minute RAM ring buffer (120 x 2s samples)
+// covering multi-interface real-time network speed, CPU usage, CPU/SoC
+// temperature, CPU frequency, memory usage, and active conntrack counts
+// across Airoha AN758x, Realtek RTL9617C, and ZTE ZX27913x platforms.
+'use strict';
+
+import { basename, glob, readfile, realpath } from 'fs';
+import * as uloop from 'uloop';
+import { connect } from 'ubus';
+
+const STEP = 2000;
+const SLOTS = 120;
+const MAX_IFACES = 24;
+
+let ring = [];
+let seq = 0;
+let timer = null;
+let prev_ts = 0;
+let prev_cpu = null;
+let prev_net = {};
+let wan_dev = null;
+let wan_l2 = null;
+let wan_l3 = null;
+let wan_tick = 0;
+let latest_meta = {};
+
+let bus = connect();
+const instance_id = trim(readfile('/proc/sys/kernel/random/uuid') ?? 'openonu-telemetry');
+
+function now_ms() {
+	const c = clock(true);
+	return c[0] * 1000 + int(c[1] / 1000000);
+}
+
+function read_trim(path, max_len) {
+	const raw = max_len ? readfile(path, max_len) : readfile(path);
+	return raw == null ? null : trim(raw);
+}
+
+function read_int(path) {
+	const s = read_trim(path, 64);
+	if (s == null || !match(s, /^-?[0-9]+$/))
+		return null;
+	return +s;
+}
+
+function round1(val) {
+	if (val == null)
+		return null;
+	return int(val * 10 + (val >= 0 ? 0.5 : -0.5)) / 10;
+}
+
+// Resolve a single-lower VLAN/macvlan WAN device (e.g. pon0.41 -> pon0, eth1.41 -> eth1)
+// down to its dedicated physical carrier so hardware-offloaded (PPE/PE/NPPT) traffic
+// is always reflected in /proc/net/dev MIB counters, while never collapsing multi-port
+// bridges (br-lan) or shared DSA CPU conduits (eth0 carrying upper_lan*).
+function resolve_hw_carrier(dev) {
+	let cur = dev;
+	for (let hop = 0; hop < 3 && cur; hop++) {
+		const lowers = glob(`/sys/class/net/${cur}/lower_*`) ?? [];
+		if (length(lowers) != 1)
+			break;
+		const base = basename(lowers[0]);
+		if (!base || substr(base, 0, 6) != 'lower_')
+			break;
+		const parent = substr(base, 6);
+		if (!parent || parent == 'lo' || parent == cur)
+			break;
+
+		// Stop if parent is a shared DSA conduit carrying LAN switch ports.
+		let shared_conduit = false;
+		for (let u in (glob(`/sys/class/net/${parent}/upper_*`) ?? [])) {
+			const ub = basename(u);
+			if (ub && substr(ub, 0, 9) == 'upper_lan') {
+				shared_conduit = true;
+				break;
+			}
+		}
+		if (shared_conduit)
+			break;
+		cur = parent;
+	}
+	return cur;
+}
+
+// Discover active default-route WAN interface (prefers IPv4, lowest metric).
+// Tracks L2 carrier, L3 tunnel (e.g. pppoe-wan), and dedicated physical carrier (e.g. pon0).
+function select_wan_device(interfaces) {
+	let best = null;
+	for (let iface in interfaces) {
+		if (!iface.up)
+			continue;
+		let l2 = iface.device;
+		if (!l2 || l2 == 'lo' || substr(l2, 0, 1) == '@')
+			l2 = iface.l3_device;
+		if (!l2 || l2 == 'lo' || substr(l2, 0, 1) == '@')
+			continue;
+
+		let l3 = iface.l3_device;
+		if (!l3 || l3 == 'lo' || substr(l3, 0, 1) == '@')
+			l3 = l2;
+
+		for (let route in iface.route ?? []) {
+			if (+route.mask != 0)
+				continue;
+			const family = route.target == '0.0.0.0' ? 4 : route.target == '::' ? 6 : 0;
+			if (!family)
+				continue;
+			const table = route.table ?? (family == 4 ? iface.ip4table : iface.ip6table);
+			if (table && table != 254)
+				continue;
+			const metric = +(route.metric ?? iface.metric ?? 0);
+			if (!best || family < best.family ||
+			    (family == best.family && metric < best.metric) ||
+			    (family == best.family && metric == best.metric && l2 < best.l2))
+				best = { l2, l3, family, metric };
+		}
+	}
+	if (!best)
+		return null;
+	return {
+		hw: resolve_hw_carrier(best.l2),
+		l2: best.l2,
+		l3: best.l3
+	};
+}
+
+function refresh_wan_device() {
+	try {
+		if (!bus)
+			bus = connect();
+		const dump = bus ? bus.call('network.interface', 'dump') : null;
+		if (type(dump?.interface) == 'array') {
+			const w = select_wan_device(dump.interface);
+			wan_dev = w ? w.hw : null;
+			wan_l2 = w ? w.l2 : null;
+			wan_l3 = w ? w.l3 : null;
+			return;
+		}
+	}
+	catch (e) {
+		// Fall through to interface heuristics
+	}
+	wan_dev = null;
+	wan_l2 = null;
+	wan_l3 = null;
+}
+
+function is_ignored_iface(name) {
+	return (
+		!name ||
+		name == 'lo' ||
+		match(name, /^(ifb|sit|gre|gretap|ip6tnl|ip6gre|teql|miireg|erspan|dummy|veth)/)
+	);
+}
+
+function iface_rank(name) {
+	if (wan_dev && name == wan_dev) return 0;
+	if ((wan_l3 && name == wan_l3) || (wan_l2 && name == wan_l2)) return 1;
+	if (name == 'pon0') return 2;
+	if (match(name, /^(pon0\.|pppoe-|wan)/)) return 3;
+	if (name == 'br-lan') return 4;
+	if (match(name, /^(lan|eth)/)) return 5;
+	if (match(name, /^(phy|wlan|ra|rai|apcli)/)) return 6;
+	if (match(name, /^(wg|tailscale|tun|utun|npu_tun|usb|wwan)/)) return 7;
+	return 8;
+}
+
+function read_cpu_pct() {
+	const line = split(readfile('/proc/stat', 256) ?? '', '\n')[0];
+	if (!line || substr(line, 0, 4) != 'cpu ')
+		return null;
+	const f = split(trim(line), /\s+/);
+	if (length(f) < 5)
+		return null;
+	const idle = (+f[4]) + (+(f[5] ?? 0));
+	let total = 0;
+	for (let i = 1; i < min(length(f), 9); i++)
+		total += +f[i];
+
+	let pct = null;
+	if (prev_cpu) {
+		const dt = total - prev_cpu.total;
+		const di = idle - prev_cpu.idle;
+		if (dt > 0) {
+			const busy = max(0, min(dt, dt - di));
+			pct = round1((busy * 100.0) / dt);
+		}
+	}
+	prev_cpu = { total, idle };
+	return pct;
+}
+
+function normalize_temp(raw) {
+	if (raw == null)
+		return null;
+	let c = raw;
+	if (c > 1000 || c < -1000)
+		c = c / 1000.0;
+	else if (c > 200)
+		c = c / 10.0;
+	if (c < -20 || c > 150)
+		return null;
+	return round1(c);
+}
+
+function thermal_priority(label) {
+	const s = lc(label ?? '');
+	if (match(s, /(cpu|soc|airoha|taurus|zx2791|pvt|die|package|core|cluster|thermal_zone0)/))
+		return 1;
+	if (match(s, /(mtk|npu|sys|board)/))
+		return 2;
+	if (match(s, /(wifi|wlan|mt79|rtw|phy|eth|bosa|sfp|pon)/))
+		return 4;
+	return 3;
+}
+
+function read_thermals() {
+	const list = [];
+	const seen_dev = {};
+
+	// 1. Linux thermal zones (Airoha AN758x, Realtek RTL9617C, ZTE ZX27913x)
+	for (let dir in sort(glob('/sys/class/thermal/thermal_zone*') ?? [])) {
+		const raw = read_int(`${dir}/temp`);
+		const c = normalize_temp(raw);
+		if (c == null)
+			continue;
+		const ztype = read_trim(`${dir}/type`, 64) || 'SoC';
+		const rp = realpath(`${dir}/device`) || dir;
+		seen_dev[rp] = true;
+		push(list, {
+			label: ztype,
+			temp_c: c,
+			prio: thermal_priority(ztype)
+		});
+	}
+
+	// 2. hwmon sensors (fallback / additional PHY / PVT / Wi-Fi sensors)
+	for (let dir in sort(glob('/sys/class/hwmon/hwmon*') ?? [])) {
+		const rp = realpath(`${dir}/device`) || dir;
+		const hname = read_trim(`${dir}/name`, 64) || 'hwmon';
+		for (let path in sort(glob(`${dir}/temp*_input`) ?? [])) {
+			const raw = read_int(path);
+			const c = normalize_temp(raw);
+			if (c == null)
+				continue;
+			const lbl_path = replace(path, /_input$/, '_label');
+			const lbl = read_trim(lbl_path, 64) || hname;
+			// Skip exact duplicate if thermal_zone already covered same device and value
+			if (seen_dev[rp] && length(list) > 0)
+				continue;
+			push(list, {
+				label: lbl,
+				temp_c: c,
+				prio: thermal_priority(lbl) + 0.5
+			});
+		}
+	}
+
+	sort(list, (a, b) => a.prio != b.prio ? (a.prio - b.prio) : (a.label < b.label ? -1 : 1));
+
+	const sensors = [];
+	for (let i = 0; i < min(length(list), 4); i++)
+		push(sensors, { label: list[i].label, temp_c: list[i].temp_c });
+
+	return {
+		temp_c: length(list) > 0 ? list[0].temp_c : null,
+		label: length(list) > 0 ? list[0].label : 'SoC',
+		sensors
+	};
+}
+
+function read_cpufreq() {
+	let cur_khz = null;
+	let min_khz = null;
+	let max_khz = null;
+	let governor = null;
+	let policy_count = 0;
+
+	const policies = sort(glob('/sys/devices/system/cpu/cpufreq/policy*') ?? []);
+	for (let p in policies) {
+		const c = read_int(`${p}/scaling_cur_freq`) ?? read_int(`${p}/cpuinfo_cur_freq`);
+		if (c == null || c <= 0)
+			continue;
+		policy_count++;
+		if (cur_khz == null || c > cur_khz)
+			cur_khz = c;
+		const mn = read_int(`${p}/cpuinfo_min_freq`) ?? read_int(`${p}/scaling_min_freq`);
+		const mx = read_int(`${p}/cpuinfo_max_freq`) ?? read_int(`${p}/scaling_max_freq`);
+		if (mn != null && mn > 0 && (min_khz == null || mn < min_khz))
+			min_khz = mn;
+		if (mx != null && mx > 0 && (max_khz == null || mx > max_khz))
+			max_khz = mx;
+		if (!governor)
+			governor = read_trim(`${p}/scaling_governor`, 32);
+	}
+
+	// Fallback: per-cpu sysfs path
+	if (cur_khz == null) {
+		const c = read_int('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq') ??
+		          read_int('/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_cur_freq');
+		if (c != null && c > 0)
+			cur_khz = c;
+	}
+
+	// Fallback: /proc/cpuinfo (cpu MHz)
+	if (cur_khz == null) {
+		const ci = readfile('/proc/cpuinfo', 4096) ?? '';
+		const m = match(ci, /cpu MHz\s*:\s*([0-9]+(\.[0-9]+)?)/i);
+		if (m)
+			cur_khz = int(+m[1] * 1000);
+	}
+
+	const cur_mhz = cur_khz != null ? int((cur_khz + 500) / 1000) : null;
+	const min_mhz = min_khz != null ? int((min_khz + 500) / 1000) : null;
+	const max_mhz = max_khz != null ? int((max_khz + 500) / 1000) : null;
+
+	return {
+		cur_mhz,
+		min_mhz,
+		max_mhz,
+		governor: governor || (policy_count > 0 ? 'auto' : 'fixed')
+	};
+}
+
+function read_memory() {
+	const raw = readfile('/proc/meminfo', 2048) ?? '';
+	let total = 0, free = 0, avail = -1, buffers = 0, cached = 0, sreclaim = 0;
+
+	for (let line in split(raw, '\n')) {
+		const m = match(line, /^([A-Za-z0-9_()]+):\s+([0-9]+)/);
+		if (!m)
+			continue;
+		const k = m[1], v = +m[2];
+		if (k == 'MemTotal') total = v;
+		else if (k == 'MemFree') free = v;
+		else if (k == 'MemAvailable') avail = v;
+		else if (k == 'Buffers') buffers = v;
+		else if (k == 'Cached') cached = v;
+		else if (k == 'SReclaimable') sreclaim = v;
+	}
+
+	if (avail < 0)
+		avail = free + buffers + cached + sreclaim;
+	const used = max(0, total - avail);
+	const pct = total > 0 ? round1((used * 100.0) / total) : 0;
+
+	return {
+		total_kb: total,
+		used_kb: used,
+		avail_kb: avail,
+		cached_kb: cached + sreclaim,
+		buffers_kb: buffers,
+		pct
+	};
+}
+
+function read_net_rates(now, dt_sec) {
+	const lines = slice(split(readfile('/proc/net/dev') ?? '', '\n'), 2);
+	let candidates = [];
+	const current = {};
+
+	for (let line in lines) {
+		const t = trim(line);
+		if (!t)
+			continue;
+		// POSIX ERE: never put \s inside [...], where it matches literal 's'.
+		const parts = split(t, /[: \t]+/);
+		if (length(parts) < 10)
+			continue;
+		const dev = parts[0];
+		if (is_ignored_iface(dev))
+			continue;
+
+		const rx = +parts[1];
+		const tx = +parts[9];
+		const oper = read_trim(`/sys/class/net/${dev}/operstate`, 16);
+		const is_wan = (wan_dev && dev == wan_dev) || (wan_l2 && dev == wan_l2) || (wan_l3 && dev == wan_l3);
+		if (!is_wan && oper != 'up' && oper != 'unknown' && oper != 'dormant' &&
+		    dev != 'br-lan' && dev != 'pon0' && !match(dev, /^(pon0\.|pppoe-|wan)/))
+			continue;
+
+		const ifidx = read_int(`/sys/class/net/${dev}/ifindex`) ?? 0;
+		current[dev] = { rx, tx, ifidx };
+		push(candidates, dev);
+	}
+
+	sort(candidates, (a, b) => {
+		const ra = iface_rank(a), rb = iface_rank(b);
+		if (ra != rb) return ra - rb;
+		return a < b ? -1 : 1;
+	});
+
+	if (length(candidates) > MAX_IFACES)
+		candidates = slice(candidates, 0, MAX_IFACES);
+
+	const rates = {};
+	for (let dev in candidates) {
+		const cur = current[dev];
+		const prv = prev_net[dev];
+		let rx_bps = 0, tx_bps = 0;
+
+		if (prv && dt_sec > 0.2 && prv.ifidx == cur.ifidx) {
+			const drx = cur.rx - prv.rx;
+			const dtx = cur.tx - prv.tx;
+			if (drx >= 0) rx_bps = int(drx / dt_sec);
+			if (dtx >= 0) tx_bps = int(dtx / dt_sec);
+		}
+		rates[dev] = [ rx_bps, tx_bps ];
+	}
+
+	prev_net = current;
+	return { ifaces: candidates, rates };
+}
+
+function read_conntrack() {
+	const count = read_int('/proc/sys/net/netfilter/nf_conntrack_count') ?? 0;
+	const max_c = read_int('/proc/sys/net/netfilter/nf_conntrack_max') ?? 65536;
+	return { count, max: max_c };
+}
+
+function sample() {
+	if (wan_tick % 5 == 0)
+		refresh_wan_device();
+	wan_tick++;
+
+	const ts = now_ms();
+	const dt_sec = prev_ts > 0 ? ((ts - prev_ts) / 1000.0) : 0;
+	prev_ts = ts;
+
+	const cpu_pct = read_cpu_pct();
+	const therm = read_thermals();
+	const freq = read_cpufreq();
+	const mem = read_memory();
+	const net = read_net_rates(ts, dt_sec);
+	const ct = read_conntrack();
+
+	const def_wan = (wan_dev && index(net.ifaces, wan_dev) >= 0)
+		? wan_dev
+		: (length(net.ifaces) > 0 ? net.ifaces[0] : 'br-lan');
+
+	latest_meta = {
+		default_wan: def_wan,
+		ifaces: net.ifaces,
+		cpu_min_mhz: freq.min_mhz,
+		cpu_max_mhz: freq.max_mhz,
+		governor: freq.governor,
+		thermal_label: therm.label,
+		sensors: therm.sensors,
+		mem_total_kb: mem.total_kb,
+		mem_avail_kb: mem.avail_kb,
+		mem_cached_kb: mem.cached_kb,
+		mem_buffers_kb: mem.buffers_kb,
+		conntrack_count: ct.count,
+		conntrack_max: ct.max
+	};
+
+	// Compact tuple: [seq, ts_ms, cpu_pct, temp_c, freq_mhz, mem_pct, mem_used_kb, net_rates]
+	push(ring, [
+		++seq,
+		ts,
+		cpu_pct,
+		therm.temp_c,
+		freq.cur_mhz,
+		mem.pct,
+		mem.used_kb,
+		net.rates
+	]);
+
+	while (length(ring) > SLOTS)
+		shift(ring);
+}
+
+function tick() {
+	timer.set(STEP);
+	// Never let an unexpected exception terminate rpcd's uloop.
+	try {
+		sample();
+	}
+	catch (e) {
+		warn(`luci.openonu: telemetry sample failed: ${e}\n`);
+	}
+}
+
+timer = uloop.timer(0, tick);
+
+return {
+	'luci.openonu': {
+		telemetry: {
+			args: { since: 0, id: '' },
+			call: function(request) {
+				const req_id = request.args?.id ?? '';
+				const since = (req_id == instance_id) ? +(request.args?.since ?? 0) : 0;
+				return {
+					id: instance_id,
+					now: now_ms(),
+					step: STEP,
+					slots: SLOTS,
+					meta: latest_meta,
+					samples: filter(ring, entry => entry[0] > since)
+				};
+			}
+		}
+	}
+};
