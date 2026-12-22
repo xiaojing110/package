@@ -968,7 +968,7 @@ textarea { width: 100%; min-height: 96px; }
 	left: -1px;
 	z-index: 1210;
 	min-width: calc(100% + 2px);
-	width: auto;
+	width: max-content;
 	max-width: min(520px, calc(100vw - 24px));
 	background: var(--onu-bg-elevated);
 	color: var(--onu-text-primary);

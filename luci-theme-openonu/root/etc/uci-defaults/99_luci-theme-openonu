@@ -3,6 +3,11 @@
 uci set luci.themes.OpenONU='/luci-static/openonu'
 uci set luci.main.mediaurlbase='/luci-static/openonu'
 uci commit luci
-rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache/* 2>/dev/null
+
+cur_host="$(uci -q get system.@system[0].hostname)"
+if [ -z "$cur_host" ] || [ "$cur_host" = "OpenWrt" ]; then
+	uci set system.@system[0].hostname='OpenONU'
+	uci commit system
+fi
 
 exit 0

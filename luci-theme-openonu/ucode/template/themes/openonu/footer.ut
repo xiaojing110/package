@@ -1,3 +1,7 @@
+{%
+	import { stat } from 'fs';
+	const toy_ver = stat('/www/luci-static/openonu/openonu-toy.js')?.mtime ?? '5';
+-%}
 {% if (!blank_page): %}
 	</div>
 	<footer class="onu-footer">
@@ -21,7 +25,7 @@
 		</div>
 	</footer>
 	<script>L.require('menu-openonu')</script>
-	<script defer src="{{ media }}/openonu-toy.js"></script>
+	<script defer src="{{ media }}/openonu-toy.js?v={{ toy_ver }}"></script>
 {% endif %}
 </body>
 </html>

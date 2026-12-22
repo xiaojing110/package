@@ -1,8 +1,10 @@
 {%
+	import { stat } from 'fs';
 	import { getuid, getspnam } from 'luci.core';
 
 	const boardinfo = ubus.call('system', 'board') ?? {};
 	const is_zh = (substr(dispatcher.lang ?? '', 0, 2) == 'zh');
+	const asset_ver = stat('/www/luci-static/openonu/cascade.css')?.mtime ?? '5';
 
 	http.prepare_content('text/html; charset=UTF-8');
 -%}
@@ -24,7 +26,7 @@
 	</script>
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="darkreader-lock">
-	<link rel="stylesheet" href="{{ media }}/cascade.css">
+	<link rel="stylesheet" href="{{ media }}/cascade.css?v={{ asset_ver }}">
 	<link rel="icon" href="{{ media }}/logo.svg" type="image/svg+xml" sizes="any">
 	{% if (dispatched?.css): %}
 	<link rel="stylesheet" href="{{ resource }}/{{ dispatched.css }}">
