@@ -1,0 +1,67 @@
+#!/bin/sh
+# Keep the daemon behind systemd, even when started from an SSH session.
+set -eu
+
+core=/usr/libexec/axonhub/axonhub
+config=/etc/default/axonhub
+unit=axonhub.service
+action="${1:-start}"
+case "$action" in
+	version|--version|-v|build-info|config) exec "$core" "$@" ;;
+	start|restart|stop|status|enable|disable) ;;
+	*) echo '用法：axonhub [start|status|restart|stop|enable|disable|version|build-info]' >&2; exit 2 ;;
+esac
+if [ "$(id -u)" -ne 0 ]; then
+	echo "请运行 sudo axonhub $action" >&2
+	exit 1
+fi
+
+case "$action" in
+	start|restart) systemctl "$action" "$unit" ;;
+	enable) systemctl enable --quiet --now "$unit" ;;
+	disable) systemctl disable --quiet "$unit" ;;
+	stop) systemctl stop "$unit"; echo 'AxonHub 已停止'; exit 0 ;;
+esac
+
+green='' red='' reset=''
+if [ -t 1 ] && [ "${TERM:-}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
+	green='\033[32m' red='\033[31m' reset='\033[0m'
+fi
+if systemctl is-active --quiet "$unit"; then
+	running=true
+	state="${green}运行中${reset}"
+else
+	running=false
+	state="${red}已停止${reset}"
+fi
+enabled="${red}关闭${reset}"
+if systemctl is-enabled --quiet "$unit"; then enabled="${green}开启${reset}"; fi
+printf 'AxonHub %s\n运行状态  %b\n开机自启  %b\n' "$("$core" version)" "$state" "$enabled"
+if [ "$running" = false ]; then
+	echo '配置文件  /etc/default/axonhub'
+	echo '执行 axonhub 启动。'
+	[ "$action" = disable ] && exit 0
+	exit 1
+fi
+
+# Read only the effective address and storage path, including after config edits.
+attempts=60
+case "$action" in status|disable) attempts=2 ;; esac
+while [ "$attempts" -gt 0 ]; do
+	pid="$(systemctl show --property=MainPID --value "$unit")"
+	if [ "$pid" != 0 ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null || true)" = axonhub ]; then
+		settings="$(tr '\0' '\n' < "/proc/$pid/environ" | grep -E '^AXONHUB_(SERVER_HOST|SERVER_PORT|DATA_DIR)=' || true)"
+		host="$(printf '%s\n' "$settings" | sed -n 's/^AXONHUB_SERVER_HOST=//p')"
+		port="$(printf '%s\n' "$settings" | sed -n 's/^AXONHUB_SERVER_PORT=//p')"
+		dir="$(printf '%s\n' "$settings" | sed -n 's/^AXONHUB_DATA_DIR=//p')"
+		url="http://$host:$port"
+		if curl -fs --max-time 1 --noproxy '*' "$url/health" | grep -q '"status":"healthy"'; then
+			printf '登录地址  %s/\n配置文件  %s\n数据目录  %s\n' "$url" "$config" "$dir"
+			exit 0
+		fi
+	fi
+	attempts=$((attempts - 1))
+	sleep 0.5
+done
+echo '服务尚未就绪，请用 axonhub status 复查。' >&2
+exit 1
