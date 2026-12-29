@@ -921,9 +921,18 @@ textarea { width: 100%; min-height: 96px; }
 }
 .cbi-dropdown > ul > li[display],
 .cbi-dropdown:not([multiple]) > ul > li[selected],
-.cbi-dropdown[empty] > ul > li,
 .cbi-dropdown > ul > li.placeholder {
 	display: flex;
+}
+.cbi-dropdown[multiple] > ul > li > label {
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.cbi-dropdown[empty] > ul:not(.dropdown),
+.cbi-dropdown[empty][open] > ul.preview {
+	display: none !important;
 }
 .cbi-dropdown:not(.btn):not(.cbi-button) > ul > li[placeholder] {
 	color: var(--onu-text-muted);
@@ -949,9 +958,19 @@ textarea { width: 100%; min-height: 96px; }
 	color: inherit;
 }
 .cbi-dropdown > .more { display: none; }
-.cbi-dropdown[more] > .more,
+.cbi-dropdown[more] > .more {
+	display: inline-flex;
+}
 .cbi-dropdown[multiple][empty] > .more {
 	display: inline-flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	justify-content: flex-start;
+	padding: 0.45rem 0.75rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-style: italic;
 }
 .cbi-dropdown[open] {
 	z-index: 1200;
@@ -1015,6 +1034,10 @@ textarea { width: 100%; min-height: 96px; }
 	opacity: 0.55;
 	pointer-events: none;
 }
+.cbi-dropdown[open] > ul.dropdown > li[unselectable]:has(.create-item-input) {
+	opacity: 1;
+	pointer-events: auto;
+}
 .cbi-dropdown[open] .hide-open,
 .cbi-dropdown:not([open]) .hide-close {
 	display: none !important;
@@ -1075,6 +1098,12 @@ button.btn {
 	border-color: var(--onu-brand-hover) !important;
 	transform: translateY(-1px);
 }
+.cbi-dropdown[open].btn,
+.cbi-dropdown[open].btn:hover,
+.cbi-dropdown[open].cbi-button,
+.cbi-dropdown[open].cbi-button:hover {
+	transform: none !important;
+}
 .cbi-button-action,
 .cbi-button-add {
 	background: var(--onu-brand-subtle);
@@ -1115,6 +1144,17 @@ button.btn {
 }
 
 /* Tables (Contained within card bounds across all LuCI Grid/Table sections) */
+.cbi-tblsection {
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+.cbi-tblsection > h3,
+.cbi-tblsection > legend,
+.cbi-tblsection > .cbi-section-descr,
+.cbi-tblsection > .cbi-section-create {
+	position: sticky;
+	left: 0;
+}
 table, .table {
 	display: table;
 	width: 100%;
@@ -1133,6 +1173,17 @@ th, td, .th, .td {
 	text-align: left;
 	overflow-wrap: break-word;
 	word-break: break-word;
+}
+.table.cbi-section-table th,
+.table.cbi-section-table td,
+.table.cbi-section-table .th,
+.table.cbi-section-table .td {
+	padding: 0.52rem 0.55rem;
+}
+.table.cbi-section-table th,
+.table.cbi-section-table .th {
+	word-break: normal;
+	overflow-wrap: break-word;
 }
 .td.cbi-value-field {
 	flex: initial;
@@ -1171,8 +1222,34 @@ th, .th, .table-titles .th {
 	padding: 0.36rem 0.62rem;
 	font-size: 0.9rem;
 }
+.table.cbi-section-table .td[data-widget="CBI.Value"] input[type="text"],
+.table.cbi-section-table .td[data-widget="CBI.FolderSelect"] input[type="text"] {
+	min-width: 7.5em;
+}
+.table.cbi-section-table .td[data-name$="_mask"] input[type="text"],
+.table.cbi-section-table .td input[type="text"][maxlength="5"] {
+	min-width: 4.5em;
+}
+.table.cbi-section-table .td .cbi-dropdown:not(.btn):not(.cbi-button) {
+	width: 100%;
+	min-width: 8.5em;
+	max-width: 14em;
+}
 .td .cbi-dropdown:not(.btn):not(.cbi-button) > ul > li {
 	padding: 0.36rem 0.55rem;
+}
+.td .cbi-dropdown[multiple][empty]:not(.btn):not(.cbi-button) > .more {
+	padding: 0.36rem 0.55rem;
+}
+.table.cbi-section-table .td .control-group {
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 0.25rem;
+}
+.table.cbi-section-table .td .control-group > .cbi-button,
+.table.cbi-section-table .td .control-group > .btn {
+	min-height: 34px;
+	padding: 0.32rem 0.55rem;
 }
 .td.cbi-section-actions,
 .th.cbi-section-actions {
@@ -1542,10 +1619,14 @@ body.openonu-login {
 }
 
 @media (max-width: 800px) {
+	.cbi-tblsection { overflow-x: visible; }
 	.table, .tr, .td { display: block; width: 100%; }
 	.table-titles,
+	.tr.cbi-section-table-titles,
 	.tr.cbi-section-table-descr { display: none; }
-	.td { padding: 0.42rem 0; border-bottom: 0; }
+	.td,
+	.table.cbi-section-table .td { padding: 0.42rem 0; border-bottom: 0; }
+	.table.cbi-section-table .td .cbi-dropdown:not(.btn):not(.cbi-button) { max-width: 100%; }
 	.td.cbi-section-actions { width: 100%; text-align: left; }
 	.td.cbi-section-actions > div { justify-content: flex-start; flex-wrap: wrap; }
 	.tr { padding: 0.65rem 0; border-bottom: 1px solid var(--onu-border-subtle); }

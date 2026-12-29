@@ -7,6 +7,7 @@
 'use strict';
 
 import { basename, glob, readfile, realpath } from 'fs';
+import { cursor } from 'uci';
 import * as uloop from 'uloop';
 import { connect } from 'ubus';
 
@@ -17,6 +18,8 @@ const MAX_IFACES = 24;
 let ring = [];
 let seq = 0;
 let timer = null;
+let enabled = true;
+let cfg_tick = 0;
 let prev_ts = 0;
 let prev_cpu = null;
 let prev_net = {};
@@ -473,8 +476,45 @@ function sample() {
 		shift(ring);
 }
 
+function is_telemetry_enabled() {
+	try {
+		const uci = cursor();
+		const opt = uci.get('luci', 'main', 'openonu_telemetry');
+		if (opt == '0' || opt == 'false' || opt == 'off')
+			return false;
+		if (opt == '1' || opt == 'true' || opt == 'on')
+			return true;
+		// Default ('auto' or unset): run only while OpenONU theme is active
+		const media = uci.get('luci', 'main', 'mediaurlbase');
+		return !media || media == '/luci-static/openonu';
+	}
+	catch (e) {
+		return true;
+	}
+}
+
+function stop_sampler() {
+	if (timer) {
+		timer.cancel();
+		timer = null;
+	}
+	enabled = false;
+	ring = [];
+	prev_ts = 0;
+	prev_cpu = null;
+	prev_net = {};
+	latest_meta = {};
+}
+
 function tick() {
-	timer.set(STEP);
+	if (cfg_tick % 15 == 0 && !is_telemetry_enabled()) {
+		stop_sampler();
+		return;
+	}
+	cfg_tick++;
+
+	if (timer)
+		timer.set(STEP);
 	// Never let an unexpected exception terminate rpcd's uloop.
 	try {
 		sample();
@@ -484,16 +524,44 @@ function tick() {
 	}
 }
 
-timer = uloop.timer(0, tick);
+enabled = is_telemetry_enabled();
+if (enabled)
+	timer = uloop.timer(0, tick);
 
 return {
 	'luci.openonu': {
 		telemetry: {
 			args: { since: 0, id: '' },
 			call: function(request) {
+				if (!is_telemetry_enabled()) {
+					stop_sampler();
+					return {
+						enabled: false,
+						id: instance_id,
+						now: now_ms(),
+						step: STEP,
+						slots: SLOTS,
+						meta: {},
+						samples: []
+					};
+				}
+
+				if (!enabled || !timer) {
+					enabled = true;
+					cfg_tick = 1;
+					try {
+						sample();
+					}
+					catch (e) {
+						warn(`luci.openonu: telemetry sample failed: ${e}\n`);
+					}
+					timer = uloop.timer(STEP, tick);
+				}
+
 				const req_id = request.args?.id ?? '';
 				const since = (req_id == instance_id) ? +(request.args?.since ?? 0) : 0;
 				return {
+					enabled: true,
 					id: instance_id,
 					now: now_ms(),
 					step: STEP,

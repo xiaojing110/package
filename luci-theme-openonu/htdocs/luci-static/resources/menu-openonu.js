@@ -88,7 +88,98 @@ return baseclass.extend({
 		this.drawerOpen = false;
 		this.searchHighlight = 0;
 		this.bindThemeToggle();
+		this.bindDropdownGuard();
 		ui.menu.load().then(L.bind(this.render, this));
+	},
+
+	bindDropdownGuard: function() {
+		var positionMenu = function(sb) {
+			if (!sb || !sb.hasAttribute('open')) return;
+			var ul = sb.querySelector(':scope > ul.dropdown');
+			if (!ul) return;
+
+			var vpH = window.innerHeight || document.documentElement.clientHeight || 600;
+			var vpW = window.innerWidth || document.documentElement.clientWidth || 800;
+
+			/* Modals use backdrop-filter (own fixed containing block); just clamp height */
+			if (sb.closest('.modal')) {
+				ul.style.maxHeight = Math.max(140, Math.min(340, Math.floor(vpH * 0.45))) + 'px';
+				return;
+			}
+
+			var rect = sb.getBoundingClientRect();
+			var topbar = document.querySelector('.onu-topbar');
+			var safeTop = (topbar ? Math.max(topbar.getBoundingClientRect().bottom, 0) : 0) + 8;
+			var spaceBelow = Math.max(0, vpH - rect.bottom - 12);
+			var spaceAbove = Math.max(0, rect.top - safeTop);
+			var openBelow = (spaceBelow >= 220 || spaceBelow >= spaceAbove);
+			var maxH = Math.max(120, Math.min(360, Math.floor(openBelow ? spaceBelow : spaceAbove)));
+
+			ul.style.position = 'fixed';
+			ul.style.minWidth = Math.max(Math.ceil(rect.width), 160) + 'px';
+			ul.style.maxHeight = maxH + 'px';
+			ul.style.right = 'auto';
+
+			if (openBelow) {
+				ul.style.top = Math.round(rect.bottom + 4) + 'px';
+				ul.style.bottom = 'auto';
+			} else {
+				ul.style.top = 'auto';
+				ul.style.bottom = Math.round(vpH - rect.top + 4) + 'px';
+			}
+
+			var menuW = Math.min(ul.offsetWidth || Math.ceil(rect.width), vpW - 24);
+			var alignRight = !!sb.closest('.cbi-page-actions') || (rect.left + menuW > vpW - 12);
+			var left = alignRight ? (rect.right - menuW) : rect.left;
+			left = Math.max(12, Math.min(left, vpW - menuW - 12));
+			ul.style.left = Math.round(left) + 'px';
+		};
+
+		var resetMenu = function(sb) {
+			if (!sb) return;
+			var ul = sb.querySelector(':scope > ul');
+			if (!ul) return;
+			ul.style.position = '';
+			ul.style.left = '';
+			ul.style.right = '';
+			ul.style.minWidth = '';
+		};
+
+		if (typeof MutationObserver !== 'undefined' && document.body) {
+			var mo = new MutationObserver(function(mutations) {
+				for (var i = 0; i < mutations.length; i++) {
+					var el = mutations[i].target;
+					if (!el || !el.classList || !el.classList.contains('cbi-dropdown'))
+						continue;
+					if (el.hasAttribute('open')) {
+						(function(sb) {
+							window.requestAnimationFrame(function() {
+								positionMenu(sb);
+							});
+						})(el);
+					} else {
+						resetMenu(el);
+					}
+				}
+			});
+			mo.observe(document.body, {
+				attributes: true,
+				subtree: true,
+				attributeFilter: ['open']
+			});
+		}
+
+		var syncOpen = function(ev) {
+			var open = document.querySelectorAll('.cbi-dropdown[open]');
+			if (!open.length) return;
+			if (ev && ev.type === 'scroll' && ev.target && ev.target.classList &&
+			    ev.target.classList.contains('dropdown'))
+				return;
+			for (var i = 0; i < open.length; i++)
+				positionMenu(open[i]);
+		};
+		window.addEventListener('resize', syncOpen, { passive: true });
+		window.addEventListener('scroll', syncOpen, true);
 	},
 
 	bindThemeToggle: function() {

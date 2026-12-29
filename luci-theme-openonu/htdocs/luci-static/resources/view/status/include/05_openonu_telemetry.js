@@ -29,6 +29,10 @@ function isLightMode() {
 	return document.documentElement.getAttribute('data-onu-mode') === 'light';
 }
 
+function isOpenOnuTheme() {
+	return document.documentElement.hasAttribute('data-onu-mode');
+}
+
 function fmtSpeed(bps, unit) {
 	var v = Math.max(0, Number(bps) || 0);
 	if (unit === 'bits') {
@@ -397,14 +401,23 @@ return baseclass.extend({
 		this._themeObserver = null;
 		this._resizeObserver = null;
 		this._inFlight = false;
+		this._enabled = isOpenOnuTheme();
 	},
 
 	load: function() {
+		if (!isOpenOnuTheme()) {
+			this._enabled = false;
+			return Promise.resolve(null);
+		}
 		return this.fetchDelta();
 	},
 
 	fetchDelta: function() {
 		var self = this;
+		if (!isOpenOnuTheme()) {
+			this._enabled = false;
+			return Promise.resolve(null);
+		}
 		if (this._inFlight)
 			return Promise.resolve(null);
 		this._inFlight = true;
@@ -412,6 +425,11 @@ return baseclass.extend({
 			self._inFlight = false;
 			if (!res || typeof res !== 'object')
 				return null;
+			if (res.enabled === false) {
+				self._enabled = false;
+				return null;
+			}
+			self._enabled = true;
 			self.ingest(res);
 			return res;
 		}, function() {
@@ -915,9 +933,16 @@ return baseclass.extend({
 		this._pollAdded = true;
 		var self = this;
 		poll.add(function() {
-			if (document.hidden || !self._root || !self._root.isConnected)
+			if (!self._enabled || !isOpenOnuTheme() || document.hidden ||
+			    !self._root || !self._root.isConnected ||
+			    self._root.getClientRects().length === 0)
 				return Promise.resolve();
 			return self.fetchDelta().then(function() {
+				if (!self._enabled) {
+					var sec = self._root ? self._root.closest('.cbi-section') : null;
+					if (sec) sec.style.display = 'none';
+					return;
+				}
 				if (self._root && self._root.isConnected)
 					self.updateUI();
 			});
@@ -925,6 +950,12 @@ return baseclass.extend({
 	},
 
 	render: function() {
+		if (!this._enabled || !isOpenOnuTheme()) {
+			var sec = this._root ? this._root.closest('.cbi-section') : null;
+			if (sec) sec.style.display = 'none';
+			return null;
+		}
+
 		var wasConnected = !!(this._root && this._root.isConnected);
 		if (!this._root)
 			this._root = this.buildDOM();
