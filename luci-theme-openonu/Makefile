@@ -4,7 +4,7 @@ LUCI_TITLE:=OpenONU Theme
 LUCI_DEPENDS:=+luci-base +ucode-mod-uci +ucode-mod-uloop
 PKG_LICENSE:=Apache-2.0
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 # Preserve modern CSS variables, 8-digit hex alpha colors, and backdrop-filter
 LUCI_MINIFY_CSS:=0

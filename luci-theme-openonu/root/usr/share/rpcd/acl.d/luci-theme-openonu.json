@@ -1,9 +1,9 @@
 {
 	"luci-theme-openonu": {
-		"description": "Grant read access to OpenONU live homepage telemetry",
+		"description": "Grant read access to OpenONU live homepage telemetry and status overview",
 		"read": {
 			"ubus": {
-				"luci.openonu": [ "telemetry" ]
+				"luci.openonu": [ "telemetry", "overview" ]
 			}
 		}
 	}
