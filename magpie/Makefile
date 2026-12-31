@@ -18,7 +18,10 @@ PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
 include $(INCLUDE_DIR)/package.mk
-include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
+# Prefer the build tree golang (latest, e.g. 1.27.5); fall back to the
+# packages feed copy when the tree does not ship one.
+GO_LANG_DIR:=$(if $(wildcard $(TOPDIR)/package/lang/golang/golang-package.mk),$(TOPDIR)/package/lang/golang,$(TOPDIR)/feeds/packages/lang/golang)
+include $(GO_LANG_DIR)/golang-package.mk
 
 define Package/magpie
   SECTION:=net
