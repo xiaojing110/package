@@ -46,9 +46,10 @@ load_atomdns_conf() {
 	valid_abs_path "$conf_dir" || { logger -t atomdns "invalid config_dir: $conf_dir"; return 1; }
 	valid_abs_path "$log_file" || { logger -t atomdns "invalid log_file: $log_file"; return 1; }
 
-	# sed replacement delimiters and specials must not appear in the path.
+	# sed replacement delimiters, replacement specials and YAML quotes must not
+	# appear in the path (they would break the generated config_custom.yaml).
 	case "$log_file" in
-		*'|'*|*'&'*|*'\'*) logger -t atomdns "unsupported characters in log_file"; return 1 ;;
+		*'|'*|*'&'*|*'\'*|*'"'*) logger -t atomdns "unsupported characters in log_file"; return 1 ;;
 	esac
 }
 
@@ -78,23 +79,74 @@ prepare_conf_dir() {
 # 每次启动都幂等应用 UCI 端口与日志路径。
 # config_custom.yaml 中仅 udp_all/tcp_all 两处 listen 与 api 一处 http 需要改写。
 # 先写同目录临时文件再原子替换，失败时保留原文件。
+# sed 是文本级替换：上游改版或用户改动引号/空格会让它静默失效（UCI 不生效）。
+# 因此替换前记录目标行数，替换后逐条核对期望字面量与宽松形态计数，不符则 fail-closed。
 apply_uci_ports() {
 	local cfg="$conf_dir/config_custom.yaml" tmp rc
+	local listen_re='listen: ":[0-9][0-9]*"'
+	local http_re='http: "0\.0\.0\.0:[0-9][0-9]*"'
+	local log_re='file: "/tmp/mosdns.log"'
+	local listen_want="listen: \":${dns_port}\""
+	local http_want="http: \"0.0.0.0:${webui_port}\""
+	local log_want="file: \"${log_file}\""
+	# 宽松形态覆盖引号/空格变化，用于发现 sed 静默失效与残留旧值。
+	local listen_any_re='listen:[[:space:]]*["'\'']?:[0-9][0-9]*["'\'']?'
+	local http_any_re='http:[[:space:]]*["'\'']?0\.0\.0\.0:[0-9][0-9]*["'\'']?'
+	local log_any_re='file:[[:space:]]*["'\'']?/tmp/mosdns\.log["'\'']?'
+	local listen_before http_before log_old_before log_want_before
+	local listen_after http_after log_want_after
+	local listen_left http_left log_old_after
 
 	[ -f "$cfg" ] || return 1
 	[ ! -L "$cfg" ] || return 1
+
+	listen_before=$(grep -Ec "$listen_any_re" "$cfg" || :)
+	http_before=$(grep -Ec "$http_any_re" "$cfg" || :)
+	log_old_before=$(grep -Ec "$log_any_re" "$cfg" || :)
+	log_want_before=$(grep -Fc "$log_want" "$cfg" || :)
+	if [ "$listen_before" -lt 1 ] || [ "$http_before" -lt 1 ] ||
+	   { [ "$log_old_before" -lt 1 ] && [ "$log_want_before" -lt 1 ]; }; then
+		logger -t atomdns "config_custom.yaml 缺少预期的 listen/http/log 配置行，放弃启动"
+		return 1
+	fi
 
 	tmp="$cfg.tmp.$$"
 	[ ! -L "$tmp" ] || return 1
 	rm -f "$tmp" 2>/dev/null || :
 	set -C
-	sed -e "s|listen: \":[0-9][0-9]*\"|listen: \":${dns_port}\"|g" \
-		-e "s|http: \"0\.0\.0\.0:[0-9][0-9]*\"|http: \"0.0.0.0:${webui_port}\"|" \
-		-e "s|file: \"/tmp/mosdns.log\"|file: \"${log_file}\"|" \
+	sed -e "s|$listen_re|$listen_want|g" \
+		-e "s|$http_re|$http_want|" \
+		-e "s|$log_re|$log_want|g" \
 		"$cfg" > "$tmp"
 	rc=$?
 	set +C
 	if [ "$rc" -ne 0 ]; then
+		rm -f "$tmp" 2>/dev/null || :
+		return 1
+	fi
+
+	# 期望字面量数量必须等于全部宽松形态数量：既允许幂等（目标已是期望值），
+	# 又能捕获引号/空格改版导致的静默失效与残留旧端口。
+	listen_after=$(grep -Fc "$listen_want" "$tmp" || :)
+	http_after=$(grep -Fc "$http_want" "$tmp" || :)
+	log_want_after=$(grep -Fc "$log_want" "$tmp" || :)
+	listen_left=$(grep -Ec "$listen_any_re" "$tmp" || :)
+	http_left=$(grep -Ec "$http_any_re" "$tmp" || :)
+	log_old_after=$(grep -Ec "$log_any_re" "$tmp" || :)
+	if [ "$listen_after" -ne "$listen_left" ] || [ "$listen_left" -lt "$listen_before" ] ||
+	   [ "$http_after" -ne "$http_left" ] || [ "$http_left" -lt "$http_before" ]; then
+		logger -t atomdns "UCI 端口写入验证失败（配置文本形态不匹配），放弃启动"
+		rm -f "$tmp" 2>/dev/null || :
+		return 1
+	fi
+	if [ "$log_file" = "/tmp/mosdns.log" ]; then
+		if [ "$log_want_after" -lt 1 ] || [ "$log_want_after" -ne "$log_old_after" ]; then
+			logger -t atomdns "日志路径验证失败（配置文本形态不匹配），放弃启动"
+			rm -f "$tmp" 2>/dev/null || :
+			return 1
+		fi
+	elif [ "$log_want_after" -lt 1 ] || [ "$log_want_after" -lt "$log_old_before" ] || [ "$log_old_after" -ne 0 ]; then
+		logger -t atomdns "日志路径写入验证失败（配置文本形态不匹配），放弃启动"
 		rm -f "$tmp" 2>/dev/null || :
 		return 1
 	fi
@@ -125,6 +177,9 @@ start_service() {
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 0
 	procd_set_param stderr 1
+	# 需写 /etc/atomdns（缓存、订阅、WebUI 配置）与日志，并可能接管 53 端口；
+	# OpenWrt 的 capabilities 需 procd-ujail + /etc/capabilities/atomdns.json
+	# 及数据目录属主配合，盲目降权会导致服务或 WebUI 功能失效，故保持 root。
 	procd_set_param user root
 	procd_close_instance
 }
